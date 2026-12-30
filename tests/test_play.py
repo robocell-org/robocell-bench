@@ -81,3 +81,17 @@ def test_a_rejected_action_cannot_consume_the_next_delivery() -> None:
         trial.step(np.array([np.nan, 0], np.float32))
     _, result = trial.step(np.zeros(2, np.float32))
     assert_that(result[0]["frame"][0], equal_to(1), "The miss was lost")
+
+
+def test_a_scan_requires_the_recovery_motion_profile() -> None:
+    from robocell_bench.play import LIMITS
+
+    trial, _, _ = Episode(Tape(iter([(0.2, ())]))).reset(472, {})
+    with pytest.raises(ValueError, match="velocities"):
+        trial.step(np.array([0, 1], np.float32))
+    _, result = trial.step(np.array([0, LIMITS()["angular"]], np.float32))
+    assert_that(
+        (result[0]["frame"][0], LIMITS()),
+        equal_to((1, {"linear": 0.22, "angular": 0.8, "acceleration": 2.0})),
+        "An incompatible scan advanced the plant or changed the profile",
+    )

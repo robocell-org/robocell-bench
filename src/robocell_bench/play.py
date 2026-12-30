@@ -9,12 +9,14 @@ from typing import Protocol, final, override
 import numpy as np
 from numpy.typing import NDArray
 from robocell_core.episode import Frame, Plant, Pose, Reading
+from robocell_core.limits import Limits
 
 Action = NDArray[np.float32]
 Observation = dict[str, Action | NDArray[np.int8] | NDArray[np.int32]]
 Info = dict[str, bool]
 Result = tuple[Observation, float, bool, bool, Info]
-BOUNDS = (0.22, 0.8)
+LIMITS = Limits(0.22, 0.8, 2.0)
+BOUNDS = (LIMITS()["linear"], LIMITS()["angular"])
 HORIZON = 80
 _UNSEEN = -1
 _CONFIRM = 2

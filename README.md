@@ -1,7 +1,7 @@
 # RoboCell Bench
 
 Bench owns Recovery-v0 and runs policy trials against public observations.
-Install Python 3.12 or later and the matching RoboCell Core 0.1 wheel first.
+Install Python 3.12 or later and the matching RoboCell Core 0.1.1 wheel first.
 From this checkout, install with `python -m pip install .`. The base package
 uses NumPy and Core. Only the optional `gym` extra requires Gymnasium.
 
@@ -39,6 +39,12 @@ at reset. Each 0.1 s decision requests a float32 pair bounded by ±0.22 m/s
 forward and ±0.8 rad/s yaw. Invalid commands and options raise ValueError
 before the plant advances. Step before reset or after completion raises
 RuntimeError.
+
+Pass `robocell_bench.play.LIMITS` to the Predictive strategy when planning
+scans for Recovery-v0. Its angular acceleration of 2 rad/s² matches the
+Lite corner fixture. It is a planning assumption for this profile, not
+a measurement of another robot. The validator checks requested velocities
+before each step. Physical scan completion requires measured yaw.
 
 The policy receives only time, estimated pose, observed map, frame status,
 capture age, marker ID and detected position. Frame codes 0, 1 and 2 mean no

@@ -4,11 +4,11 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "robocell-bench"
-version = "0.1.0"
+version = "0.1.1"
 description = "RoboCell recovery tasks, policy trials and observation replay"
 readme = "README.md"
 requires-python = ">=3.12"
-dependencies = ["robocell-core>=0.1,<0.2", "numpy>=1.26,<3"]
+dependencies = ["robocell-core>=0.1.1,<0.2", "numpy>=1.26,<3"]
 
 [project.optional-dependencies]
 dev = ["build==1.6.1", "PyHamcrest==2.1.0", "pytest==9.2.0", "pytest-eo==0.7.0"]
