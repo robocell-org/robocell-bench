@@ -3,11 +3,15 @@
 import json
 import subprocess
 import sys
+from collections.abc import Iterator
+from dataclasses import dataclass, field
 from importlib.util import find_spec
 from pathlib import Path
+from typing import final, override
 
 import pytest
 from hamcrest import assert_that, equal_to
+from robocell_core.contracts import Command, Observation, Policy
 
 
 @pytest.fixture
@@ -159,4 +163,65 @@ def test_a_missing_backend_keeps_the_output_available(tmp_path: Path) -> None:
         (result.returncode, "robocell-lite" in result.stderr, folder.exists()),
         equal_to((2, True, False)),
         "An unavailable backend obscured the dependency or created files",
+    )
+
+
+def test_a_broken_policy_cannot_hide_a_later_trial(
+    tmp_path: Path, scenes: list[str]
+) -> None:
+    folder = tmp_path / "broken"
+    result = run(
+        folder,
+        scenes[:1],
+        "tests.test_cli:broken",
+        "examples.stationary:Stationary",
+    )
+    invalid, valid = json.loads((folder / "manifest.json").read_text())["runs"]
+    assert_that(
+        (
+            result.returncode,
+            invalid["verdict"],
+            invalid["error"],
+            valid["verdict"],
+        ),
+        equal_to((1, "invalid", "KeyError: 'vision'", "unscored")),
+        "A policy error lost the diagnostic or stopped the comparison",
+    )
+
+
+def broken() -> None:
+    raise KeyError("vision")
+
+
+@final
+@dataclass(frozen=True)
+class Once(Policy):
+    """Fail on the second reset after a successful closed-loop trial."""
+
+    _runs: Iterator[int] = field(default_factory=lambda: iter([1]))
+
+    @override
+    def reset(self) -> None:
+        next(self._runs)
+
+    @override
+    def step(self, observation: Observation) -> Command:
+        return Command(0, 0)
+
+
+def test_a_failed_replay_cannot_erase_the_original_outcome(
+    tmp_path: Path, scenes: list[str]
+) -> None:
+    folder = tmp_path / "replay"
+    result = run(folder, scenes[:1], "tests.test_cli:Once")
+    (row,) = json.loads((folder / "manifest.json").read_text())["runs"]
+    assert_that(
+        (
+            result.returncode,
+            row["verdict"],
+            row["replay_error"],
+            (folder / row["trace"]).exists(),
+        ),
+        equal_to((1, "unscored", "StopIteration", True)),
+        "Replay failure hid the original closed-loop verdict or evidence",
     )

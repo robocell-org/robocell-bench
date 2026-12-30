@@ -1,6 +1,7 @@
 """Compare independent closed-loop trials and replay each policy's decisions."""
 
 import json
+import logging
 from argparse import ArgumentParser, Namespace
 from dataclasses import dataclass
 from hashlib import sha256
@@ -8,10 +9,12 @@ from importlib.metadata import EntryPoint, distribution
 from importlib.util import find_spec
 from itertools import product
 from pathlib import Path
+from traceback import format_exception_only
 from typing import final
 
 from robocell_core.contracts import Policy
 
+from robocell_bench.trace import Trace
 from robocell_bench.trial import Trial
 
 _READY = find_spec("robocell_lite") and find_spec("robocell_lite.trial")
@@ -104,7 +107,8 @@ class _Case:
     _choice: _Choice
     _revision: str
 
-    def __call__(self, folder: Path) -> _Row:
+    def __call__(self, folder: Path) -> tuple[_Row, Trace, Policy]:
+        folder.mkdir()
         policy, settings, revision = self._choice()
         scene = scenario.load(self._file)
         run = scene()["run"]()
@@ -114,8 +118,7 @@ class _Case:
         recording = simulation.trace(
             settings, trace.Revisions(self._revision, revision)
         )
-        evidence = _Evidence(recording, report)(folder)
-        return {**evidence, "replay_changes": public.compare(policy)}
+        return _Evidence(recording, report)(folder), public, policy
 
 
 @final
@@ -162,21 +165,23 @@ class _Matrix:
     _controller: str
 
     def __call__(self, folder: Path, path: Path, seed: int, name: str) -> _Row:
-        folder.mkdir()
         row: _Row = {"input": str(path), "seed": seed, "policy": name}
-        choice = _Choice(name, self._marker, self._controller)
         try:
-            row.update(_Case(path, seed, choice, self._simulator)(folder))
-        except (
-            ValueError,
-            ImportError,
-            RuntimeError,
-            TypeError,
-            AttributeError,
-            OSError,
-            ArithmeticError,
-        ) as error:
-            row.update(verdict="invalid", error=str(error))
+            evidence, public, policy = _Case(
+                path,
+                seed,
+                _Choice(name, self._marker, self._controller),
+                self._simulator,
+            )(folder)
+            row.update(evidence)
+            row["replay_changes"] = public.compare(policy)
+        except Exception as error:
+            logging.getLogger(__name__).exception(
+                "Comparison failed for %s on %s at seed %d", name, path, seed
+            )
+            key = "replay_error" if "verdict" in row else "error"
+            row[key] = "".join(format_exception_only(error)).strip()
+            row.setdefault("verdict", "invalid")
         return row
 
 
@@ -210,7 +215,9 @@ class _Comparison:
             encoding="utf-8",
         )
         return any(
-            row["verdict"] == "invalid" or row.get("replay_changes")
+            row["verdict"] == "invalid"
+            or "replay_error" in row
+            or row.get("replay_changes")
             for row in runs
         )
 
