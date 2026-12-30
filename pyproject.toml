@@ -26,3 +26,6 @@ testpaths = ["tests"]
 [tool.eo]
 paths = ["src/robocell_bench"]
 exclude = ["src/robocell_bench/environment.py"]
+
+[tool.setuptools.packages.find]
+where = ["src", "verification"]

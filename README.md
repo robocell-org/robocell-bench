@@ -136,13 +136,29 @@ python -m pip install '.[dev,gym]' numpy==2.5.5
 python -m pytest
 ruff check .
 ruff format --check .
-mypy --strict src tests examples
+mypy --strict src tests examples verification
 python -m pytest --eo -o required_plugins=pytest-eo==0.7.0 -o python_files= -q --tb=short
 python -m build
 ```
 
 Run `python -m pytest tests/test_environment.py` with each registered ID
 above in the respective environment. Use the existing ROS overlay for Sim.
+The same wheel ships an optional client and suite under
+`robocell_bench_checks`. Their dependencies stay in the Gymnasium and
+development extras. From outside a source checkout, set `RECOVERY_ID`
+and run the installed client and all 30 shared assertions.
+
+```sh
+python -m robocell_bench_checks.client "$RECOVERY_ID" --limit 32
+python -m pytest -q --pyargs robocell_bench_checks.test_environment
+```
+
+The standalone suite requires an explicit ID. It exercises registration,
+the Gymnasium checker, repeatability, missing frames, wrong identity, loss,
+reward, timeout and reset. The three CSV checks launch the installed client
+with default arguments, a 32-step limit and an identity swap. Backend
+tests import `TestRecovery` and supply an `identifier` fixture. The injected
+plant check remains local to Bench and needs no simulator.
 
 ## Provenance
 

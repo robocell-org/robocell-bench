@@ -35,5 +35,5 @@ jobs:
           python -m pytest
           ruff check .
           ruff format --check .
-          mypy --strict src tests examples
+          mypy --strict src tests examples verification
           python -m pytest --eo -o required_plugins=pytest-eo==0.7.0 -o python_files= -q --tb=short
