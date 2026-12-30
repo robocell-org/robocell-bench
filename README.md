@@ -1,0 +1,106 @@
+# RoboCell Bench
+
+Bench owns Recovery-v0 and runs policy trials against public observations.
+Install Python 3.12 or later and the matching RoboCell Core 0.1 wheel first.
+From this checkout, install with `python -m pip install .`. The base package
+uses NumPy and Core. Only the optional `gym` extra requires Gymnasium.
+
+## Recovery-v0
+
+Create `robocell_bench.play.Episode(plant)` with a Core `episode.Plant`.
+Reset with a seed and an options dictionary. Reset and step return the next
+episode alongside their results. Keep that state until the next decision.
+Close the episode to release the plant. For Gymnasium, install
+`python -m pip install '.[gym]'` and use the registered adapter in the selected
+backend. Each adapter supplies its own plant to `environment.Recovery`.
+
+| Backend | RECOVERY_ID |
+| --- | --- |
+| Lite | `robocell_lite.environment:RoboCellLite-Recovery-v0` |
+| ROS 2 and MuJoCo | `robocell_sim.environment:RoboCell-Recovery-v0` |
+
+With the corresponding backend installed and configured, run the common
+client from this checkout.
+
+```sh
+export RECOVERY_ID=robocell_lite.environment:RoboCellLite-Recovery-v0
+python examples/recovery.py "$RECOVERY_ID"
+python examples/recovery.py "$RECOVERY_ID" --limit 32
+python examples/recovery.py "$RECOVERY_ID" --swap
+```
+
+The nominal robot starts at (0, 0) facing +x with positive yaw toward +y.
+Marker 0 starts at (2, 0), travels along +y at 0.25 m/s for 3.2 s, reverses
+for 3.2 s and stops. With `swap=True`, it displays ID 1 from 3.2 s.
+The corner runs from (−1, 0.24) through (1, 0.24) to (1, 2) in metres.
+The initially unknown grid starts at (−4, −4) and contains 80 by 80 cells
+of 0.1 m. Rows increase along +y. The camera samples at 5 Hz starting
+at reset. Each 0.1 s decision requests a float32 pair bounded by ±0.22 m/s
+forward and ±0.8 rad/s yaw. Invalid commands and options raise ValueError
+before the plant advances. Step before reset or after completion raises
+RuntimeError.
+
+The policy receives only time, estimated pose, observed map, frame status,
+capture age, marker ID and detected position. Frame codes 0, 1 and 2 mean no
+delivery, sampled miss and detection. After seeing ID 0, two consecutive
+sampled misses of that ID establish loss. Its return earns one reward once.
+Following requires a later fresh same-ID sighting and at least 0.003 m
+of progress toward the measured reacquisition point. A miss or another ID
+resets the point. Following terminates the trial, otherwise the step limit
+(1 to 80, default 80) truncates it. The two plants differ in dynamics,
+localization and sensing. Matching interfaces do not establish physical
+equivalence.
+
+## Replay a policy without Gymnasium
+
+A compatible simulator exposes `reset(seed)`, `finished()`, `step(decision)`
+and `metrics()`. Supply a Core policy and a decision budget large enough
+for the scenario. The following example uses a configured simulator and
+two policies from the application composition.
+
+```python
+from robocell_bench.trial import Trial
+
+trace, report = Trial(simulation, 284, 2000).run(policy)
+changes = trace.compare(alternative)
+replayed = trace.replay(policy)
+```
+
+The in-memory trace records each nonterminal observation and decision.
+Replay resets the policy and supplies the same observations. Comparison
+returns zero-based indices where commands or diagnostics differ.
+A replay cannot predict the closed-loop consequences of a different command.
+Run another trial for that comparison. Exceeding the budget raises RuntimeError
+before scoring. The evaluator's report passes through unchanged, including
+failed and invalid trials and missing predictions. Lite owns its private
+version 1 event codec, persistent trial artifacts and model-specific metrics.
+Record the scenario, seed, policy settings and revisions with saved results.
+
+## Verification
+
+Run the following checks after installing Core. The audit uses NumPy 2.5.5
+because strict mypy 2.4 timed out with 2.6.0. With no RECOVERY_ID the
+backend suite skips and the injected plant still exercises the Gym interface.
+
+```sh
+python -m pip install '.[dev,gym]' numpy==2.5.5
+python -m pytest
+ruff check .
+ruff format --check .
+mypy --strict src tests examples
+python -m pytest --eo -o required_plugins=pytest-eo==0.7.0 -o python_files= -q --tb=short
+python -m build
+```
+
+Run `python -m pytest tests/test_environment.py` with each registered ID
+above in the respective environment. Use the existing ROS overlay for Sim.
+
+## Provenance
+
+The task, Gymnasium adapter, common client, boundary and environment tests
+derive from [RoboCell Sim at cf34c64](https://github.com/robocell-org/robocell-sim/tree/cf34c64e539e5fe407fe1735e0603d92ac1a093c)
+under the [Apache License 2.0](LICENSE). Bench imports the plant contract
+from Core, injects a backend, leaves registration to each simulator and
+selects external tests by RECOVERY_ID. The corresponding
+[Lite revision](https://github.com/robocell-org/robocell-lite/tree/d1c11520487fbbf4fc8eba9762d60e4bed7da8e1)
+provided independent parity evidence.
