@@ -57,6 +57,49 @@ resets the point. Following terminates the trial, otherwise the step limit
 localization and sensing. Matching interfaces do not establish physical
 equivalence.
 
+## Compare policies on Lite
+
+Install Bench and the matching wheels for Lite 0.2.1 and Algorithms 0.1.1.
+Only this command needs Lite. Search and Predictive require Algorithms.
+From this checkout, set `LITE` to a Lite checkout containing YAML fixtures.
+Use a fresh destination for each comparison.
+
+```sh
+python -m robocell_bench.cli --backend lite \
+  --scenarios "$LITE/scenarios/dropout.yaml" "$LITE/scenarios/bend.yaml" \
+  --seeds 284 285 --policies Search Predictive examples.stationary:Stationary \
+  --marker blue --output comparison
+```
+
+The installed `robocell-bench` command accepts the same arguments. A custom
+policy is a trusted importable `module:factory`. Bench calls the factory
+without arguments for each trial. The [example](examples/stationary.py)
+uses only Core. Install your policy package or run the module command
+from a directory containing it. These factories run in the current Python
+process. Record any custom configuration and external dependencies separately.
+`--marker` selects the built-in policies' target and defaults to blue.
+
+Every scenario, seed and policy combination starts a fresh closed-loop
+trial. Both policy and plant reset before the first observation. Afterward
+the policy resets again to replay exactly the same observations. The
+`replay_changes` list contains differing decision indices, starting at zero.
+This replay checks repeatability within a run. It cannot establish physical
+transfer or show how a different policy would change the environment.
+
+`manifest.json` records versions, Git revisions where available and source
+fingerprints otherwise. A custom factory fingerprint covers its defining
+module. Each run records the selected settings, verdict, contact count,
+episode count, decision count and number of decisions without any forecast.
+Each numbered directory holds resolved YAML including the seed, a private
+v1 trace and an episode CSV. Missing forecast errors stay blank. Use CSV
+coverage for the fraction of loss intervals with a supported estimate.
+Keep private artifacts with the evaluator.
+
+A failed recovery or unscored scenario remains a valid result. Invalid
+trials and mismatched replays make the command exit nonzero after recording
+the matrix. Invalid inputs retain their original path and diagnostic when
+no recording could be produced. Existing output directories are rejected.
+
 ## Replay a policy without Gymnasium
 
 A compatible simulator exposes `reset(seed)`, `finished()`, `step(decision)`
@@ -84,7 +127,7 @@ Record the scenario, seed, policy settings and revisions with saved results.
 
 ## Verification
 
-Run the following checks after installing Core. The audit uses NumPy 2.5.5
+Run the following checks after installing Core, Lite and Algorithms. The audit uses NumPy 2.5.5
 because strict mypy 2.4 timed out with 2.6.0. With no RECOVERY_ID the
 backend suite skips and the injected plant still exercises the Gym interface.
 

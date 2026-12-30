@@ -10,9 +10,15 @@ readme = "README.md"
 requires-python = ">=3.12"
 dependencies = ["robocell-core>=0.1.1,<0.2", "numpy>=1.26,<3"]
 
+[project.scripts]
+robocell-bench = "robocell_bench.cli:main"
+
 [project.optional-dependencies]
 dev = ["build==1.6.1", "PyHamcrest==2.1.0", "pytest==9.2.0", "pytest-eo==0.7.0"]
 gym = ["gymnasium==1.4.0"]
+
+[tool.ruff]
+line-length = 80
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -25,9 +25,13 @@ jobs:
           python -m pip install "${wheel[0]}[dev]" numpy==2.5.5
           python -m pytest
       - name: Check the external interface and implementation
+        env:
+          RECOVERY_ID: robocell_lite.environment:RoboCellLite-Recovery-v0
         run: |
           wheel=(dist/*.whl)
-          python -m pip install "${wheel[0]}[gym]"
+          python -m pip install "${wheel[0]}[gym]" \
+            git+https://github.com/robocell-org/robocell-lite@dc2e96a8b17d4e18580d6de96b09becc57ed43d3 \
+            git+https://github.com/robocell-org/robocell-algorithms@428159631bee4023c82407eb9e649ce1b7d58568
           python -m pytest
           ruff check .
           ruff format --check .
