@@ -1,7 +1,7 @@
 # RoboCell Bench
 
 Bench owns Recovery-v0 and runs policy trials against public observations.
-Install Python 3.12 or later and the matching RoboCell Core 0.1 wheel first.
+Install Python 3.12 or later and the matching RoboCell Core 0.1.1 wheel first.
 From this checkout, install with `python -m pip install .`. The base package
 uses NumPy and Core. Only the optional `gym` extra requires Gymnasium.
 
@@ -40,6 +40,12 @@ forward and ±0.8 rad/s yaw. Invalid commands and options raise ValueError
 before the plant advances. Step before reset or after completion raises
 RuntimeError.
 
+Pass `robocell_bench.play.LIMITS` to the Predictive strategy when planning
+scans for Recovery-v0. Its angular acceleration of 2 rad/s² matches the
+Lite corner fixture. It is a planning assumption for this profile, not
+a measurement of another robot. The validator checks requested velocities
+before each step. Physical scan completion requires measured yaw.
+
 The policy receives only time, estimated pose, observed map, frame status,
 capture age, marker ID and detected position. Frame codes 0, 1 and 2 mean no
 delivery, sampled miss and detection. After seeing ID 0, two consecutive
@@ -50,6 +56,49 @@ resets the point. Following terminates the trial, otherwise the step limit
 (1 to 80, default 80) truncates it. The two plants differ in dynamics,
 localization and sensing. Matching interfaces do not establish physical
 equivalence.
+
+## Compare policies on Lite
+
+Install Bench and the matching wheels for Lite 0.2.1 and Algorithms 0.1.1.
+Only this command needs Lite. Search and Predictive require Algorithms.
+From this checkout, set `LITE` to a Lite checkout containing YAML fixtures.
+Use a fresh destination for each comparison.
+
+```sh
+python -m robocell_bench.cli --backend lite \
+  --scenarios "$LITE/scenarios/dropout.yaml" "$LITE/scenarios/bend.yaml" \
+  --seeds 284 285 --policies Search Predictive examples.stationary:Stationary \
+  --marker blue --output comparison
+```
+
+The installed `robocell-bench` command accepts the same arguments. A custom
+policy is a trusted importable `module:factory`. Bench calls the factory
+without arguments for each trial. The [example](examples/stationary.py)
+uses only Core. Install your policy package or run the module command
+from a directory containing it. These factories run in the current Python
+process. Record any custom configuration and external dependencies separately.
+`--marker` selects the built-in policies' target and defaults to blue.
+
+Every scenario, seed and policy combination starts a fresh closed-loop
+trial. Both policy and plant reset before the first observation. Afterward
+the policy resets again to replay exactly the same observations. The
+`replay_changes` list contains differing decision indices, starting at zero.
+This replay checks repeatability within a run. It cannot establish physical
+transfer or show how a different policy would change the environment.
+
+`manifest.json` records versions, Git revisions where available and source
+fingerprints otherwise. A custom factory fingerprint covers its defining
+module. Each run records the selected settings, verdict, contact count,
+episode count, decision count and number of decisions without any forecast.
+Each numbered directory holds resolved YAML including the seed, a private
+v1 trace and an episode CSV. Missing forecast errors stay blank. Use CSV
+coverage for the fraction of loss intervals with a supported estimate.
+Keep private artifacts with the evaluator.
+
+A failed recovery or unscored scenario remains a valid result. Invalid
+trials and mismatched replays make the command exit nonzero after recording
+the matrix. Invalid inputs retain their original path and diagnostic when
+no recording could be produced. Existing output directories are rejected.
 
 ## Replay a policy without Gymnasium
 
@@ -78,7 +127,7 @@ Record the scenario, seed, policy settings and revisions with saved results.
 
 ## Verification
 
-Run the following checks after installing Core. The audit uses NumPy 2.5.5
+Run the following checks after installing Core, Lite and Algorithms. The audit uses NumPy 2.5.5
 because strict mypy 2.4 timed out with 2.6.0. With no RECOVERY_ID the
 backend suite skips and the injected plant still exercises the Gym interface.
 
@@ -87,13 +136,29 @@ python -m pip install '.[dev,gym]' numpy==2.5.5
 python -m pytest
 ruff check .
 ruff format --check .
-mypy --strict src tests examples
+mypy --strict src tests examples verification
 python -m pytest --eo -o required_plugins=pytest-eo==0.7.0 -o python_files= -q --tb=short
 python -m build
 ```
 
 Run `python -m pytest tests/test_environment.py` with each registered ID
 above in the respective environment. Use the existing ROS overlay for Sim.
+The same wheel ships an optional client and suite under
+`robocell_bench_checks`. Their dependencies stay in the Gymnasium and
+development extras. From outside a source checkout, set `RECOVERY_ID`
+and run the installed client and all 30 shared assertions.
+
+```sh
+python -m robocell_bench_checks.client "$RECOVERY_ID" --limit 32
+python -m pytest -q --pyargs robocell_bench_checks.test_environment
+```
+
+The standalone suite requires an explicit ID. It exercises registration,
+the Gymnasium checker, repeatability, missing frames, wrong identity, loss,
+reward, timeout and reset. The three CSV checks launch the installed client
+with default arguments, a 32-step limit and an identity swap. Backend
+tests import `TestRecovery` and supply an `identifier` fixture. The injected
+plant check remains local to Bench and needs no simulator.
 
 ## Provenance
 

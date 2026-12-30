@@ -1,0 +1,79 @@
+name: Five-repository integration
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      source:
+        description: Revisions to exercise
+        required: true
+        default: pinned
+        type: choice
+        options: [pinned, defaults]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  headless:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Resolve all five revisions and build wheels
+        env:
+          SOURCE: ${{ inputs.source || 'pinned' }}
+        run: bash -x ci/prepare.sh "$SOURCE" run 2>&1 | tee prepare.log
+      - name: Check clean installations, policy replay and Lite Recovery-v0
+        run: bash -x ci/headless.sh run 2>&1 | tee headless.log
+      - uses: actions/upload-artifact@v7
+        with:
+          name: selected-inputs
+          path: run/bundle/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: headless-evidence
+          path: |
+            *.log
+            run/bundle/*.tsv
+            run/bundle/sha256.txt
+            run/results/
+
+  workshop:
+    needs: headless
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    concurrency: robocell-bench-workshop
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: selected-inputs
+          path: run/bundle/
+      - name: Build ROS, check the workshop without Gym and test Sim Recovery-v0
+        run: bash -x ci/ros.sh run 2>&1 | tee workshop.log
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: workshop-evidence
+          path: |
+            workshop.log
+            run/bundle/*.tsv
+            run/bundle/sha256.txt
+            run/results/
+            run/sim/log/
+            run/sim/build/**/test_results/

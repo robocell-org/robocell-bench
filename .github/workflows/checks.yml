@@ -17,7 +17,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
-      - run: python -m pip install build==1.6.1 git+https://github.com/robocell-org/robocell-core@f34502cdb1e1f5539ce12c753e395b8241720f46
+      - run: python -m pip install build==1.6.1 git+https://github.com/robocell-org/robocell-core@531b278734cb83e7b428f49d062b42a615b08a15
       - run: python -m build
       - name: Test the wheel without Gymnasium
         run: |
@@ -25,11 +25,15 @@ jobs:
           python -m pip install "${wheel[0]}[dev]" numpy==2.5.5
           python -m pytest
       - name: Check the external interface and implementation
+        env:
+          RECOVERY_ID: robocell_lite.environment:RoboCellLite-Recovery-v0
         run: |
           wheel=(dist/*.whl)
-          python -m pip install "${wheel[0]}[gym]"
+          python -m pip install "${wheel[0]}[gym]" \
+            git+https://github.com/robocell-org/robocell-lite@dc2e96a8b17d4e18580d6de96b09becc57ed43d3 \
+            git+https://github.com/robocell-org/robocell-algorithms@428159631bee4023c82407eb9e649ce1b7d58568
           python -m pytest
           ruff check .
           ruff format --check .
-          mypy --strict src tests examples
+          mypy --strict src tests examples verification
           python -m pytest --eo -o required_plugins=pytest-eo==0.7.0 -o python_files= -q --tb=short
