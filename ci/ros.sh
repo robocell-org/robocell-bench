@@ -14,6 +14,7 @@ case ${2:-build} in
     *) echo "Expected build or existing" >&2; exit 2 ;;
 esac
 docker run --rm -u root "${options[@]}" -e MUJOCO_GL=egl \
+    -e RMW_IMPLEMENTATION=rmw_cyclonedds_cpp -e ROS_DOMAIN_ID=42 \
     -e RECOVERY_ID=robocell_sim.environment:RoboCell-Recovery-v0 \
     -v "$PWD/sim:/ws" -v "$PWD/bundle:/wheels:ro" \
     -v "$PWD/results:/results" -v "$ci:/checks:ro" \

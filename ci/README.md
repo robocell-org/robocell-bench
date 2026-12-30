@@ -34,7 +34,8 @@ through Gym. It checks rejection of an unsupported scan, measured yaw and
 truncation. Replay does not establish physical transfer.
 
 The serialized workshop job downloads those exact artifacts and builds
-Sim's development image. It installs the selected Core and Algorithms
+Sim's development image. It uses the workshop's Cyclone DDS middleware
+and ROS domain 42. It installs the selected Core and Algorithms
 wheels over the image's build-time defaults, builds with colcon, runs the
 original workshop suites without Gym and only then adds Bench with Gym.
 Both backend jobs run the installed shared checks with an explicit
